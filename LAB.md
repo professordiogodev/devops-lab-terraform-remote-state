@@ -33,6 +33,10 @@ Today you pair with Inês, a senior engineer. Last Thursday, Inês and Marco bot
 | **lock** | a marker that says "somebody is applying right now", so two people cannot change the state at once |
 | **versioning** | S3 keeps every older copy of a file, so a bad write can be undone |
 | **force-unlock** | removes a lock that was left behind. Dangerous if the other person is really still working |
+| **`-chdir=terraform`** | runs the command as if you were inside the `terraform/` folder, so you do not need `cd` |
+| **`init`** | prepares the folder: downloads the providers and connects the backend. Run it first, and again after changing the backend |
+| **`plan`** | shows what Terraform would change. It changes nothing |
+| **`apply`** | makes the changes. It shows the plan and waits for you to type `yes` |
 
 ---
 
@@ -45,7 +49,7 @@ terraform -chdir=terraform init
 terraform -chdir=terraform apply
 ```
 
-It creates three parameters under `/clippy/<your handle>/staging/`. Now look at what Terraform wrote next to your code:
+`init` prepares the folder (`-chdir=terraform` means "run this as if I were inside `terraform/`"). `apply` shows what it will create and waits: type `yes` to confirm. It creates three parameters under `/clippy/<your handle>/staging/`. Now look at what Terraform wrote next to your code:
 
 ```bash
 ls -l terraform
@@ -66,7 +70,9 @@ The state needs a home that is shared, **versioned** (so a bad write can be undo
 clippy-tfstate-<your handle>-<your 12-digit account id>
 ```
 
-in `us-east-1`. Your **handle** is your IAM user name in lowercase (`.lab/handle.sh` prints it) and your account id comes from `aws sts get-caller-identity --query Account --output text`: the whole class shares one AWS account, so the handle keeps your bucket and your parameters apart from your classmates'. To get the full name: `echo clippy-tfstate-$(.lab/handle.sh)-$(aws sts get-caller-identity --query Account --output text)`. Do it with the AWS CLI (`aws s3api ...`, use `--help`), and set:
+in `us-east-1`. Your **handle** is your IAM user name in lowercase (`.lab/handle.sh` prints it). Your account id comes from `aws sts get-caller-identity --query Account --output text`.
+
+The whole class shares one AWS account, so the handle keeps your bucket and your parameters apart from your classmates'. To get the full name: `echo clippy-tfstate-$(.lab/handle.sh)-$(aws sts get-caller-identity --query Account --output text)`. Do it with the AWS CLI (`aws s3api ...`, use `--help`), and set:
 
 - **versioning** enabled;
 - **default encryption** on (SSE-S3 is enough);
@@ -144,7 +150,13 @@ Now reproduce Thursday, safely. Use two terminals in the same folder.
 
 Open a second terminal (on WSL, a second Ubuntu window; on OrbStack, a second `orb` shell; a second tab of your terminal app works too) and go to the lab folder in both.
 
-In **terminal A**, run `terraform -chdir=terraform apply` and **do not answer** the confirmation prompt. Terraform is holding the lock while it waits for you.
+In **terminal A**, run this and **do not answer** the confirmation prompt (do not type `yes` or `no`). Terraform is holding the lock while it waits for you:
+
+```bash
+terraform -chdir=terraform apply -replace='aws_ssm_parameter.clippy["code_length"]'
+```
+
+> **Note** `-replace=...` tells Terraform to rebuild one parameter. Your code and AWS already match, so a plain `apply` would say "No changes", never ask a question and never take the lock. Forcing a change makes the prompt (and the lock) appear.
 
 In **terminal B**, run the same command.
 
@@ -158,7 +170,7 @@ aws s3 ls s3://clippy-tfstate-<handle>-<account>/ --recursive
 
 You will see a second object next to the state, ending in `.tflock`. That object **is** the lock. Now answer `no` in terminal A and watch the lock file disappear.
 
-> **Break it** Run the apply in terminal A again, and this time stop it abruptly (close the terminal window or kill the process). The lock file stays behind and nobody can apply. Run `terraform plan` to see the error and copy the lock **ID**, then release it with `terraform -chdir=terraform force-unlock <ID>`. Why is `force-unlock` dangerous, and what must you be sure of first?
+> **Break it** Run the same apply (with `-replace`) in terminal A again, and this time stop it abruptly (close the terminal window or kill the process). The lock file stays behind and nobody can apply. Run `terraform plan` to see the error and copy the lock **ID**, then release it with `terraform -chdir=terraform force-unlock <ID>`. Why is `force-unlock` dangerous, and what must you be sure of first?
 
 ---
 
