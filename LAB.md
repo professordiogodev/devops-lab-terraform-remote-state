@@ -156,7 +156,7 @@ In **terminal A**, run this and **do not answer** the confirmation prompt (do no
 terraform -chdir=terraform apply -replace='aws_ssm_parameter.clippy["code_length"]'
 ```
 
-> **Note** `-replace=...` tells Terraform to rebuild one parameter. Your code and AWS already match, so a plain `apply` would say "No changes", never ask a question and never take the lock. Forcing a change makes the prompt (and the lock) appear.
+> **Note** `-replace=...` is a tiny, harmless trick: it tells Terraform to rebuild one parameter (same name, same value), just so there is **something to apply**. Your code and AWS already match, so a plain `apply` would say "No changes" and never take the lock. We never confirm it: you will answer `no`, so nothing changes in AWS. The only point is to make Terraform stop at the prompt, holding the lock.
 
 In **terminal B**, run the same command.
 
